@@ -18,11 +18,34 @@ jobs:
       - name: Zip'i ac
         run: unzip -q meshchat.zip
 
-      - name: Debug APK derle
+      - name: Imza anahtarini hazirla (secret varsa)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Cekirdek testleri
         working-directory: meshchat
-        run: chmod +x ./gradlew && ./gradlew :app:assembleDebug --no-daemon
+        run: chmod +x ./gradlew && ./gradlew :core:test --no-daemon
+
+      - name: APK derle (secret varsa imzali release, yoksa debug)
+        working-directory: meshchat
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ "$SIGNED" = "true" ]; then
+            ./gradlew :app:assembleRelease --no-daemon
+          else
+            ./gradlew :app:assembleDebug --no-daemon
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: meshchat-debug-apk
-          path: meshchat/app/build/outputs/apk/debug/*.apk
+          name: meshchat-apk
+          path: meshchat/app/build/outputs/apk/**/*.apk
